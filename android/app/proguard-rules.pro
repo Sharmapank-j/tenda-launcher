@@ -1,0 +1,1 @@
+-keep class org.tenda.launcher.core.NativeSearch { *; }

@@ -1,0 +1,5 @@
+# Security and privacy
+
+Current preview uses personal-profile apps only, app-private SharedPreferences, no network/overlay/accessibility permissions and no telemetry SDKs. Backup is disabled. Preferences are not encrypted and contain pinned component IDs and visual options, not secrets. Rust is memory-safe in the core; JNI remains a trust boundary. No claim of OS-level isolation, Knox-equivalent protections or security audit completion.
+
+Threats: malicious app labels/icons, malformed configuration, JNI input/exception handling, supply-chain compromise, profile leakage, resource exhaustion and compromised signing keys. Prioritize bounded input, validation, migration/rollback, dependency review and profile-specific storage. Before production, fuzz configuration and ranking, audit native boundary, verify 16 KB ELF and ZIP alignment, scan dependencies, and add a private security reporting channel. Do not publish sensitive logs or vulnerability exploit details in public issues. Never commit signing keys or credentials.
