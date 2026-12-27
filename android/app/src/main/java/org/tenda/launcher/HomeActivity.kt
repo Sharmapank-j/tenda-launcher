@@ -39,6 +39,8 @@ class HomeActivity : Activity() {
     private var revision = 0
     private var dead = false
     private var callbackRegistered = false
+    private var backCallback: Any? = null
+    private var backCallbackRegistered = false
     private var homeRoleHeld = false
     private val launcherCallback = object : LauncherApps.Callback() {
         override fun onPackageAdded(packageName: String, user: UserHandle) = refreshApps()
@@ -71,10 +73,35 @@ class HomeActivity : Activity() {
         if (callbackRegistered) { getSystemService(LauncherApps::class.java).unregisterCallback(launcherCallback); callbackRegistered = false }
         super.onStop()
     }
-    override fun onDestroy() { dead = true; worker.shutdownNow(); main.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() {
+        dead = true
+        if (android.os.Build.VERSION.SDK_INT >= 33 && backCallbackRegistered) {
+            (backCallback as? android.window.OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null; backCallbackRegistered = false
+        }
+        worker.shutdownNow(); main.removeCallbacksAndMessages(null); super.onDestroy()
+    }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); showHome() }
-    @Deprecated("Legacy back callback for API 29+ compatibility")
-    override fun onBackPressed() { if (drawer && !state.lite) showHome() else if (query.isNotEmpty()) { query = ""; render() } else super.onBackPressed() }
+    private fun handleBack(): Boolean = when {
+        drawer && !state.lite -> { showHome(); true }
+        query.isNotEmpty() -> { query = ""; render(); true }
+        else -> false
+    }
+    private fun syncBackCallback() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val shouldIntercept = (drawer && !state.lite) || query.isNotEmpty()
+        if (shouldIntercept && !backCallbackRegistered) {
+            val cb = android.window.OnBackInvokedCallback { handleBack() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+            backCallback = cb; backCallbackRegistered = true
+        } else if (!shouldIntercept && backCallbackRegistered) {
+            (backCallback as? android.window.OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null; backCallbackRegistered = false
+        }
+    }
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    override fun onBackPressed() { if (!handleBack()) super.onBackPressed() }
 
     private fun refreshApps() {
         if (dead) return
@@ -112,7 +139,7 @@ class HomeActivity : Activity() {
         if (drawer) {
             val field = EditText(this).apply { hint = "Search apps"; setSingleLine(true); setTextColor(fg); setHintTextColor(if(state.light) Color.DKGRAY else Color.LTGRAY); setText(query); contentDescription = "Search applications"; addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty(); updateGrid() }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty(); syncBackCallback(); updateGrid() }
                 override fun afterTextChanged(s: Editable?) = Unit
             }) }
             root.addView(field)
@@ -120,7 +147,7 @@ class HomeActivity : Activity() {
         grid = GridView(this).apply { numColumns = if (state.lite) 1 else state.columns; verticalSpacing = dp(8); horizontalSpacing = dp(4); stretchMode = GridView.STRETCH_COLUMN_WIDTH; gravity = Gravity.CENTER; isFocusableInTouchMode = true }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         if (!state.lite) root.addView(button(if (drawer) "Home" else "All apps") { if (drawer) showHome() else showDrawer() })
-        setContentView(root); root.requestApplyInsets(); grid.requestFocus(); updateGrid()
+        setContentView(root); root.requestApplyInsets(); grid.requestFocus(); syncBackCallback(); updateGrid()
     }
     private fun updateGrid() {
         if (!::grid.isInitialized || dead) return
