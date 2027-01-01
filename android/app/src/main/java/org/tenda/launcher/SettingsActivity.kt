@@ -12,7 +12,9 @@ import org.tenda.launcher.platform.WorkspaceStore
 class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val store = WorkspaceStore(this); var state = store.load()
+        val store = WorkspaceStore(this)
+        val loaded = store.loadWithDiagnostics()
+        var state = loaded.state
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,24,24,24) }
         layout.setOnApplyWindowInsetsListener { v, ins ->
             if (android.os.Build.VERSION.SDK_INT >= 30) { val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(24+b.left,24+b.top,24+b.right,24+b.bottom) }; ins
@@ -30,7 +32,10 @@ class SettingsActivity : Activity() {
         toggle("Show home icon labels", state.labels) { state=state.copy(labels=it) }
         layout.addView(Button(this).apply { text="Choose default launcher"; setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } })
         layout.addView(Button(this).apply { text="Done"; setOnClickListener { finish() } })
-        layout.addView(TextView(this).apply { text="Developer preview 0.1.0 · Offline · Personal profile only" })
+        if (loaded.readOnlyFutureSchema) {
+            layout.addView(TextView(this).apply { text = "Newer workspace schema detected — changes are read-only." })
+        }
+        layout.addView(TextView(this).apply { text = "Developer preview 0.2.0 · Offline · Personal profile only" })
         setContentView(ScrollView(this).apply { addView(layout) }); layout.requestApplyInsets()
     }
 }
