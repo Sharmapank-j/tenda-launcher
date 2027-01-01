@@ -113,13 +113,13 @@ object WorkspaceCodec {
                         droppedInvalid++
                     } else if (prof != expectedProfileId) {
                         droppedForeign++
-                    } else {
-                        seen.add(comp)
+                    } else if (!seen.add(comp)) {
+                        droppedInvalid++
                     }
                 }
                 is String -> {
                     // Accept legacy flat strings only inside schema v1 payloads.
-                    if (version == 1 && isValidComponentId(item)) seen.add(item) else droppedInvalid++
+                    if (version != 1 || !isValidComponentId(item) || !seen.add(item)) droppedInvalid++
                 }
                 else -> droppedInvalid++
             }
@@ -147,10 +147,8 @@ object WorkspaceCodec {
         var droppedInvalid = 0
         val seen = LinkedHashSet<String>()
         for (item in legacy.pins) {
-            if (seen.size >= Workspace.MAX_PINS || !isValidComponentId(item)) {
+            if (seen.size >= Workspace.MAX_PINS || !isValidComponentId(item) || !seen.add(item)) {
                 droppedInvalid++
-            } else {
-                seen.add(item)
             }
         }
         return WorkspaceLoadResult(
